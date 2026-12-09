@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>仕途：基层干部模拟器</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;background:#101722;color:#edf2f7;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;padding:16px}
+
+h1{font-size:25px;margin:8px 0}
+
+h2{font-size:18px;margin:0 0 12px}
+
+.sub{color:#9ba9bb;font-size:13px;margin-bottom:18px}
+
+.card{background:#1b2736;border:1px solid #344256;border-radius:14px;padding:15px;margin:12px 0}
+
+.stat{display:flex;justify-content:space-between;margin:12px 0;font-size:14px}
+
+.track{height:9px;background:#344256;border-radius:9px;overflow:hidden;margin-top:6px}
+
+.fill{height:100%;background:#48b58a;width:50%}
+
+button{border:0;border-radius:10px;padding:13px;background:#3478d4;color:white;font-size:15px;font-weight:600;width:100%;margin-top:8px}
+
+button:disabled{opacity:.4}
+
+.task{display:flex;gap:10px;align-items:flex-start;border-bottom:1px solid #344256;padding:12px 0}
+
+.task input{width:20px;height:20px;accent-color:#4389e8}
+
+.task label{flex:1;font-size:14px;line-height:1.5}
+
+.small{color:#9ba9bb;font-size:12px}
+
+#log{font-size:13px;line-height:1.8;color:#c8d3df}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>仕途：基层干部模拟器</h1>
+
+<div class="sub">0.1 版本 · 现代中国基层治理模拟</div>
+
+<div class="card">
+
+<h2>干部档案</h2>
+
+<div id="name">姓名：林远</div>
+
+<div id="position">职务：一级科员</div>
+
+<div id="unit">单位：青河县人民政府办公室</div>
+
+<div id="time">任职时间：第1年 第1季度</div>
+
+</div>
+
+<div class="card">
+
+<h2>县域治理指标</h2>
+
+<div id="stats"></div>
+
+</div>
+
+<div class="card">
+
+<h2>本季度重点工作</h2>
+
+<div class="small">每季度最多选择两项重点工作。</div>
+
+<div id="tasks"></div>
+
+<button onclick="finishQuarter()">结束本季度</button>
+
+</div>
+
+<div class="card">
+
+<h2>年度考核与组织评价</h2>
+
+<div id="evaluation">尚未进行年度考核。</div>
+
+</div>
+
+<div class="card">
+
+<h2>工作记录</h2>
+
+<div id="log">你刚刚到任青河县政府办公室，开始基层干部生涯。</div>
+
+</div>
+
+<div class="card">
+
+<button onclick="resetGame()" style="background:#596579">重新开始</button>
+
+</div>
+
+<script>
+
+const tasks=[
+
+{name:"推进产业与项目建设",desc:"促进投资和县域经济发展。",effects:{economy:8,employment:3,service:-1}},
+
+{name:"改善教育医疗服务",desc:"增加公共服务投入。",effects:{service:9,approval:4,economy:-1}},
+
+{name:"开展就业与技能培训",desc:"提高就业率和居民收入。",effects:{employment:9,approval:3}},
+
+{name:"规范预算与项目审计",desc:"加强财政纪律和廉洁建设。",effects:{integrity:10,organization:3}},
+
+{name:"下沉基层走访调研",desc:"了解群众需求，改善治理。",effects:{approval:8,service:3,organization:2}},
+
+{name:"优化营商环境服务",desc:"提高企业办事效率。",effects:{economy:5,employment:4,organization:2}}
+
+];
+
+const ranks=[
+
+"一级科员","四级主任科员","三级主任科员",
+
+"二级主任科员","一级主任科员",
+
+"副科级领导岗位","正科级领导岗位",
+
+"副处级领导岗位","正处级领导岗位",
+
+"副厅级领导岗位","正厅级领导岗位","省级领导岗位"
+
+];
+
+let s={
+
+quarter:1,year:1,rank:0,tenure:0,
+
+economy:50,employment:50,service:50,
+
+integrity:70,approval:50,organization:50,
+
+goodYears:0,selected:[],log:[]
+
+};
+
+function save(){localStorage.setItem("shituSave",JSON.stringify(s))}
+
+function load(){
+
+try{
+
+let x=localStorage.getItem("shituSave");
+
+if(x)s=JSON.parse(x);
+
+}catch(e){}
+
+}
+
+function clamp(n){return Math.max(0,Math.min(100,n))}
+
+function addLog(t){s.log.unshift(t);s.log=s.log.slice(0,12)}
+
+function render(){
+
+document.getElementById("position").textContent="职务/职级："+ranks[s.rank];
+
+document.getElementById("time").textContent=`任职时间：第${s.year}年 第${s.quarter}季度`;
+
+let names={economy:"经济发展",employment:"就业与收入",service:"公共服务",integrity:"廉洁与规范",approval:"群众满意度",organization:"组织评价"};
+
+document.getElementById("stats").innerHTML=Object.entries(names).map(([k,n])=>
+
+`<div class="stat"><span>${n}</span><b>${s[k]}</b></div><div class="track"><div class="fill" style="width:${s[k]}%"></div></div>`
+
+).join("");
+
+document.getElementById("tasks").innerHTML=tasks.map((t,i)=>
+
+`<div class="task"><input type="checkbox" id="t${i}" ${s.selected.includes(i)?"checked":""} onchange="toggleTask(${i})" ${s.selected.length>=2&&!s.selected.includes(i)?"disabled":""}><label for="t${i}"><b>${t.name}</b><br><span class="small">${t.desc}</span></label></div>`
+
+).join("");
+
+document.getElementById("log").innerHTML=s.log.map(x=>"• "+x).join("<br>");
+
+save();
+
+}
+
+function toggleTask(i){
+
+if(s.selected.includes(i))s.selected=s.selected.filter(x=>x!==i);
+
+else if(s.selected.length<2)s.selected.push(i);
+
+render();
+
+}
+
+function finishQuarter(){
+
+if(s.selected.length===0){
+
+if(!confirm("你没有选择重点工作，仍然结束本季度吗？"))return;
+
+}
+
+s.selected.forEach(i=>{
+
+let t=tasks[i];
+
+Object.entries(t.effects).forEach(([k,v])=>s[k]=clamp(s[k]+v));
+
+addLog(`第${s.year}年${s.quarter}季度：完成${t.name}。`);
+
+});
+
+s.selected=[];
+
+s.tenure++;
+
+if(s.quarter===4){
+
+annualReview();
+
+s.quarter=1;
+
+s.year++;
+
+}else s.quarter++;
+
+render();
+
+}
+
+function annualReview(){
+
+let avg=(s.economy+s.employment+s.service+s.integrity+s.approval)/5;
+
+let result=avg>=80?"优秀":avg>=65?"称职":avg>=50?"基本称职":"待改进";
+
+addLog(`年度考核结果：${result}，综合指标${Math.round(avg)}分。`);
+
+document.getElementById("evaluation").textContent=`第${s.year}年度考核：${result}，综合指标：${Math.round(avg)}分。`;
+
+if(avg>=65)s.goodYears++;
+
+if(s.tenure>=8&&s.goodYears>=2&&s.organization>=65&&avg>=65&&s.rank<ranks.length-1){
+
+if(Math.random()<0.58){
+
+s.rank++;
+
+s.tenure=0;
+
+addLog("经组织考察和岗位安排，你获得了新的职级或岗位。");
+
+}else addLog("本年度表现合格，但暂无合适岗位空缺，继续积累工作经验。");
+
+}
+
+}
+
+function resetGame(){
+
+if(!confirm("确定重新开始？现有存档将被清除。"))return;
+
+localStorage.removeItem("shituSave");
+
+location.reload();
+
+}
+
+load();
+
+render();
+
+</script>
+
+</body>
+
+</html>
